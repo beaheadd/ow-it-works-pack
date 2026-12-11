@@ -63,12 +63,17 @@ all emotions are drawn on the screen. Same design as in the reference images.
 ## 2. Голоса (ElevenLabs, модель `eleven_multilingual_v2`, английский)
 | Герой | Голос | voice_id |
 |---|---|---|
-| **Leo** | Will — Relaxed Optimist (спокойный, дружелюбный парень) | `bIHbv24MWmeRgasZH58o` |
-| **Bolt** | Teddy Twinkle — Cute Cartoon (мультяшный) | `XjGYkUkzth8BPs29fmcV` |
+| **Leo** | **HIW Leo** — создан в Voice Design по образцу голоса Leo из Omni Flash | `Dt1dKqF7ki98rgmri3YK` |
+| **Bolt** | **HIW Bolt** — копия голоса Bolt из Omni Flash | `4TYMcYXInhJ4IjD52auL` |
 
-**Утверждено владельцем 11.12.2026 — не менять.** Модель `eleven_multilingual_v2`, язык английский, настройки по умолчанию.
-Will — стандартный голос ElevenLabs (есть в любом аккаунте). Teddy Twinkle — из Voice Library: найти по имени
-«Teddy Twinkle» и нажать «Add to my voices» (voice_id тот же). Образцы звучания — `voices/leo-will.mp3`, `voices/bolt-teddy.mp3`.
+**Утверждено владельцем 11.12.2026 — не менять.** Оба голоса в библиотеке ElevenLabs владельца канала.
+Работать с ними можно через его API-ключ/аккаунт; в другом аккаунте их нет (владелец может поделиться голосами).
+
+**Как герои говорят:**
+- **В кадре** — клип Omni Flash, где в задании вписана реплика («The young man talks, saying: "…"»): губы/экран
+  двигаются в такт. Потом речь клипа переозвучивается постоянным голосом через ElevenLabs Speech-to-Speech
+  (слова и тайминг сохраняются, тембр всегда один). У Bolt рта нет — на экране «говорящая» светящаяся линия.
+- **За кадром** (графика, общие планы) — те же голоса через ElevenLabs Text-to-Speech, модель `eleven_multilingual_v2`, EN.
 
 ## 3. Формат видео
 - **1920×1080, 16:9, 8–12 минут**, английский. Длина — по истории, не растягивать.
