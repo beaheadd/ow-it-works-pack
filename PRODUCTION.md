@@ -102,3 +102,31 @@ ElevenLabs — кредиты (хватает с запасом). Итого о�
    not a teenager». В задании клипа Omni **не описывай голос/возраст** — описание «boy/kid/teen» делает лицо детским.
    Проверка: на кадре и в клипе у Leo видна лёгкая щетина и взрослое лицо; если выглядит подростком — переделать.
 6. Факт без источника — не говорим. Число неточное — «about», «around», «more than».
+
+## 11. Загрузка на YouTube (без своего интернета — с сервера GitHub)
+Видео грузит **GitHub Actions** в репозитории `beaheadd/batr-video-studio`: ключи YouTube лежат в секретах репозитория
+(`YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` — канал How It Works; `YT_REFRESH_TOKEN_RU` — канал RU/KK),
+их никто не видит и в файлы/чат они не попадают.
+
+1. **Файлы в твоей ветке** (если их нет — скопируй из ветки `ccr-2d87fa76-3x4434`):
+   `.github/workflows/youtube-upload.yml` и `scripts/yt-upload.mjs` (копия — `tools/yt-upload.mjs`, `tools/github-workflow/`).
+2. **Ролик в репозитории.** GitHub не принимает файлы > 100 МБ: если больше —
+   `split -b 75M -d output/<имя>.mp4 output/parts/<имя>.mp4.part` и закоммить части (целый файл — в `.gitignore`).
+   Workflow сам склеит части.
+3. **Заявка** — новый файл `publish/<имя>.json`:
+   ```json
+   { "video": "output/<имя>.mp4", "thumbnail": "episodes/<эпизод>/thumbnail.jpg",
+     "title": "…", "description": "…", "tags": ["…"], "categoryId": "27", "defaultLanguage": "en",
+     "madeForKids": false, "privacyStatus": "public" }
+   ```
+   - `privacyStatus`: `private` (сначала посмотреть самим) / `unlisted` / `public`; отложенный выход — `"publishAt": "2026-12-20T15:00:00Z"`.
+   - Канал RU/KK — добавить `"channel": "ru"` и `"defaultLanguage": "ru"` (или `"kk"`).
+   - Описание: 2–3 предложения → «You'll learn» → **главы с таймкодами** (первая — 0:00, считать по монтажу) →
+     **Sources** → ссылка на канал → 3 хэштега в конце (первые 3 YouTube показывает над названием).
+   - Теги — до 500 символов всего. Обложка 1280×720, < 2 МБ.
+4. **Закоммить и запушить** заявку (и ролик) — через 2–5 минут в той же ветке появится `publish/<имя>.result.txt`
+   со ссылкой `https://youtu.be/…` (или с ошибкой). Сделай `git pull` и покажи ссылку человеку.
+5. Один файл заявки = одна загрузка. Повторно тот же файл не грузится — для новой попытки новое имя файла.
+6. Обложка не встала («doesn't have permissions … thumbnails») → у канала не подтверждён телефон (youtube.com/verify);
+   потом поставить обложку заявкой `{ "videoId": "…", "video": null, "thumbnail": "…jpg" }`.
+7. **Конечную заставку** (подписка + следующее видео) ставит человек вручную в Studio — API этого не умеет.

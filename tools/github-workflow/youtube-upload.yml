@@ -1,0 +1,46 @@
+# Загрузка видео на YouTube с сервера GitHub (быстрый интернет, ключи — из секретов репозитория, их никто не видит).
+# Как запустить: добавить в ветку файл publish/<имя>.json (заявку) и запушить — см. publish/README.md.
+# Секреты репозитория (Settings → Secrets and variables → Actions): YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN (EN-канал),
+# YT_REFRESH_TOKEN_RU (канал RU/KK — заявка с "channel": "ru").
+name: YouTube upload
+on:
+  push:
+    paths: ["publish/*.json"]
+permissions:
+  contents: write
+concurrency:
+  group: youtube-upload-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upload new requests
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_REFRESH_TOKEN_RU: ${{ secrets.YT_REFRESH_TOKEN_RU }}
+        run: |
+          set -o pipefail
+          for f in $(git diff --name-only --diff-filter=A HEAD~1 HEAD -- 'publish/*.json'); do
+            echo "== $f"
+            out="${f%.json}.result.txt"
+            video=$(jq -r .video "$f"); thumb=$(jq -r '.thumbnail // empty' "$f")
+            # большой ролик (>100 МБ) лежит частями в output/parts/<имя>.partNN — склеиваем обратно
+            if [ "$video" != "null" ] && [ ! -f "$video" ]; then cat output/parts/$(basename "$video").part* > "$video"; fi
+            if node scripts/yt-upload.mjs "$video" "$f" $thumb 2>&1 | tee "$out"; then echo "OK" >> "$out"; else echo "FAILED" >> "$out"; fi
+          done
+      - name: Save results to the branch
+        run: |
+          git config user.name "youtube-upload-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add publish/*.result.txt 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "YouTube: результат загрузки" && git push)
