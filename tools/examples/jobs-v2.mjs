@@ -1,0 +1,16 @@
+// Пилот v2 — новые кадры 16:9 (Seedream 5.5, паспорта героев как refs). Описания героев — как в jobs-pilot.mjs.
+// node scripts/ark-img.mjs series/kak-ustroeno/jobs-v2.mjs [имя…]
+export const OUT = "episodes/hiw-02-v2/img";
+const P = (n) => `series/kak-ustroeno/passports/${n}.png`;
+const LEO_R = P("leo-3d"), BOLT_R = P("bolt-3d");
+const STYLE = "Stylized 3D animated feature film look, appealing rounded shapes, soft global illumination, clean saturated colors, high detail, cinematic 16:9 composition. No text, no letters, no numbers, no logos, no watermark, no UI.";
+const LEO = "Leo (the young man from the reference: adult 20-year-old student, warm light-brown skin, thick messy dark curly hair, dark-brown eyes, faint stubble, mustard-yellow hoodie with white drawstrings, white over-ear headphones around his neck, dark blue jeans, white sneakers — exactly the same face and outfit as the reference)";
+const BOLT = "Bolt (the tiny palm-sized round white robot from the reference: glossy white sphere with teal accents, big black screen face with glowing cyan eyes, short antenna with glowing teal ball, two tiny round floating hands, teal glow ring underneath, no mouth on the shell — exactly the same design as the reference)";
+const j = (name, refs, scene) => ({ name, arkSize: "2048x1152", refs, prompt: `${scene} ${STYLE}` });
+export const JOBS = [
+  j("v04-leo-chip", [LEO_R, BOLT_R], `Inside a smartphone: a glowing circuit-board city with golden trace streets and chip skyscrapers, softly blurred behind. Medium close-up of tiny ${LEO} facing the camera at three-quarter angle, mid-sentence, one hand raised in a questioning gesture, mouth slightly open as if talking; ${BOLT} hovers at the edge of the frame. Teal and gold light.`),
+  j("v05-bolt-chip", [BOLT_R], `Inside a smartphone: glowing circuit-board city with golden trace streets, softly blurred behind. Close-up of ${BOLT} hovering and facing the camera like a friendly presenter, one tiny hand raised as if explaining, its screen showing happy eyes and a small glowing smile drawn on the screen.`),
+  j("b11-bolt-lab", [BOLT_R], `A 1969 university computer lab with huge beige computer cabinets, tape reels and blinking lights, warm vintage fluorescent light, softly blurred. Close-up of ${BOLT} hovering above an old desk next to a teletype terminal, facing the camera like a friendly presenter, one tiny hand raised as if explaining, its screen showing happy eyes and a small glowing smile drawn on the screen.`),
+  j("b18-bolt-router", [BOLT_R], `Close-up of ${BOLT} sitting on top of a white home Wi-Fi router with blinking lights on a wooden shelf, a grey cable running from the router into the wall behind, cozy evening lamp light. Bolt faces the camera like a presenter and points at the cable with one tiny hand, its screen showing happy eyes and a small glowing smile drawn on the screen.`),
+  j("l24-leo-worried", [LEO_R, BOLT_R], `In a dark digital space of glowing teal light highways, one road behind him is broken and flickering red. Medium close-up of tiny ${LEO} facing the camera at three-quarter angle, worried, eyebrows raised, mid-question, one hand pointing back at the broken red road; ${BOLT} hovers small at the edge of the frame.`),
+];
