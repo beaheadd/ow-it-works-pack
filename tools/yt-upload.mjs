@@ -30,6 +30,117 @@ const tok = await tr.json();
 if (!tok.access_token) throw new Error("Токен не получен: " + JSON.stringify(tok).slice(0, 300));
 const auth = { Authorization: `Bearer ${tok.access_token}` };
 
+// комментарии без ответа канала: { "comments": true } → печатает JSON-строки COMMENT {…} (для ИИ-ответчика)
+if (meta.comments) {
+  const api = "https://www.googleapis.com/youtube/v3";
+  const ch = (await (await fetch(`${api}/channels?part=id,snippet&mine=true`, { headers: auth })).json()).items[0];
+  const r = await fetch(`${api}/commentThreads?part=snippet,replies&allThreadsRelatedToChannelId=${ch.id}&order=time&maxResults=100&textFormat=plainText`, { headers: auth });
+  const j = await r.json();
+  if (!r.ok) { console.log(`Комментарии: ${r.status} ${JSON.stringify(j).slice(0, 300)}`); process.exit(1); }
+  let n = 0;
+  for (const t of j.items || []) {
+    const top = t.snippet.topLevelComment;
+    const replies = t.replies?.comments || [];
+    if (top.snippet.authorChannelId?.value === ch.id) continue;            // свой комментарий
+    if (replies.some((c) => c.snippet.authorChannelId?.value === ch.id)) continue; // уже ответили
+    n++;
+    console.log("COMMENT " + JSON.stringify({ id: top.id, videoId: t.snippet.videoId, author: top.snippet.authorDisplayName,
+      text: top.snippet.textOriginal, likes: top.snippet.likeCount, at: top.snippet.publishedAt,
+      others: replies.map((c) => `${c.snippet.authorDisplayName}: ${c.snippet.textOriginal}`).slice(0, 5) }));
+  }
+  console.log(`Канал ${ch.snippet.title}: без ответа — ${n}`);
+  process.exit(0);
+}
+
+// ответы на комментарии: { "replies": [{ "parentId": "…", "text": "…" }, …] }
+if (meta.replies) {
+  let bad = 0;
+  for (const x of meta.replies) {
+    const r = await fetch("https://www.googleapis.com/youtube/v3/comments?part=snippet", { method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ snippet: { parentId: x.parentId, textOriginal: x.text } }) });
+    if (r.ok) console.log(`ответ: ${x.parentId}`); else { bad++; console.log(`не отправлено ${x.parentId}: ${r.status} ${(await r.text()).slice(0, 300)}`); }
+  }
+  process.exit(bad ? 1 : 0);
+}
+
+// заменить текст в описании видео: { "videoId": "…", "replace": [["старое", "новое"], …] }
+// + необязательно "tags": [...] (заменить теги целиком), "prepend": "текст в начало описания" (если его там ещё нет)
+if (meta.videoId && (meta.replace || meta.tags || meta.prepend)) {
+  const api = "https://www.googleapis.com/youtube/v3";
+  const v = (await (await fetch(`${api}/videos?part=snippet&id=${meta.videoId}`, { headers: auth })).json()).items?.[0];
+  if (!v) { console.log(`Видео не найдено: ${meta.videoId}`); process.exit(1); }
+  const s = v.snippet; let d = s.description;
+  for (const [a, b] of meta.replace || []) d = d.split(a).join(b);
+  if (meta.prepend && !d.startsWith(meta.prepend)) d = meta.prepend + "\n\n" + d;
+  const r = await fetch(`${api}/videos?part=snippet`, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: meta.videoId, snippet: { title: s.title, description: d, tags: meta.tags || s.tags, categoryId: s.categoryId, defaultLanguage: s.defaultLanguage, defaultAudioLanguage: s.defaultAudioLanguage } }) });
+  console.log(r.ok ? `Описание/теги обновлены: https://youtu.be/${meta.videoId} (тегов ${(meta.tags || s.tags || []).length})` : `Описание: ${r.status} ${(await r.text()).slice(0, 300)}`);
+  process.exit(r.ok ? 0 : 1);
+}
+
+// плейлист: { "playlist": { "title", "description", "privacy": "public", "lang": "en" }, "add": ["videoId", …] }
+// ищет плейлист с таким названием на канале (или создаёт) и добавляет видео, которых в нём ещё нет
+if (meta.playlist) {
+  const api = "https://www.googleapis.com/youtube/v3";
+  const pl = meta.playlist;
+  const mine = await (await fetch(`${api}/playlists?part=snippet&mine=true&maxResults=50`, { headers: auth })).json();
+  let id = (mine.items || []).find((p) => p.snippet.title === pl.title)?.id;
+  if (!id) {
+    const r = await fetch(`${api}/playlists?part=snippet,status`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ snippet: { title: pl.title, description: pl.description || "", defaultLanguage: pl.lang || "en" }, status: { privacyStatus: pl.privacy || "public" } }) });
+    const j = await r.json();
+    if (!r.ok) { console.log(`Плейлист: ${r.status} ${JSON.stringify(j).slice(0, 300)}`); process.exit(1); }
+    id = j.id; console.log(`Плейлист создан: ${pl.title}`);
+  }
+  const have = await (await fetch(`${api}/playlistItems?part=snippet&playlistId=${id}&maxResults=50`, { headers: auth })).json();
+  const inPl = new Set((have.items || []).map((i) => i.snippet.resourceId.videoId));
+  // "addUploads": true — добавить все открытые длинные видео канала (кроме Shorts), от старых к новым
+  let add = meta.add || [];
+  if (meta.addUploads) {
+    const ch = await (await fetch(`${api}/channels?part=contentDetails&mine=true`, { headers: auth })).json();
+    const up = ch.items[0].contentDetails.relatedPlaylists.uploads;
+    const items = (await (await fetch(`${api}/playlistItems?part=snippet,status,contentDetails&playlistId=${up}&maxResults=50`, { headers: auth })).json()).items || [];
+    const ids = items.filter((i) => i.status.privacyStatus === "public").map((i) => i.contentDetails.videoId);
+    const det = ids.length ? (await (await fetch(`${api}/videos?part=contentDetails,snippet&id=${ids.join(",")}`, { headers: auth })).json()).items : [];
+    const sec = (d) => { const m = d.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+    const long = det.filter((v) => sec(v.contentDetails.duration) > 180 && (!meta.lang || (v.snippet.defaultAudioLanguage || v.snippet.defaultLanguage || "").startsWith(meta.lang)))
+      .sort((a, b) => a.snippet.publishedAt.localeCompare(b.snippet.publishedAt)).map((v) => v.id);
+    add = [...long, ...add];
+  }
+  for (const v of add) {
+    if (inPl.has(v)) { console.log(`уже в плейлисте: ${v}`); continue; }
+    const r = await fetch(`${api}/playlistItems?part=snippet`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: v } } }) });
+    console.log(r.ok ? `добавлено: ${v}` : `не добавлено ${v}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  }
+  console.log(`Плейлист: https://www.youtube.com/playlist?list=${id}`);
+  process.exit(0);
+}
+
+// анализ чужих видео (публичные данные): { "info": ["videoId", …] } → название, длина, просмотры, теги, описание (главы)
+if (meta.info) {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${meta.info.join(",")}`, { headers: auth });
+  const j = await r.json();
+  if (!r.ok) { console.log(`Инфо: ${r.status} ${JSON.stringify(j).slice(0, 300)}`); process.exit(1); }
+  for (const v of j.items || []) {
+    const s = v.snippet, st = v.statistics;
+    console.log(`\n### ${s.title}\nhttps://youtu.be/${v.id} · ${s.channelTitle} · ${s.publishedAt} · ${v.contentDetails.duration}`);
+    console.log(`просмотры ${st.viewCount} · лайки ${st.likeCount ?? "-"} · комментарии ${st.commentCount ?? "-"}`);
+    console.log(`теги: ${(s.tags || []).join(", ")}\n--- описание ---\n${s.description}`);
+  }
+  process.exit(0);
+}
+
+// сменить доступ у уже загруженного видео: { "videoId": "…", "setPrivacy": "private"|"unlisted"|"public" } (видео не удаляется)
+if (meta.videoId && meta.setPrivacy) {
+  const u = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status", {
+    method: "PUT", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: meta.videoId, status: { privacyStatus: meta.setPrivacy, selfDeclaredMadeForKids: meta.madeForKids ?? false } }),
+  });
+  console.log(u.ok ? `Доступ изменён: https://youtu.be/${meta.videoId} → ${meta.setPrivacy}` : `Доступ: ${u.status} ${(await u.text()).slice(0, 300)}`);
+  process.exit(u.ok ? 0 : 1);
+}
+
 // только обложка к уже загруженному видео: { "videoId": "…" } в meta.json
 if (meta.videoId) {
   const t = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${meta.videoId}`, {
